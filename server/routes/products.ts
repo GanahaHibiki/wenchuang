@@ -14,6 +14,7 @@ import {
 import { buildProductAssociations, relatedProductIds, isValidArtist, isValidStyle, isValidProductStyle } from '../services/productAssociations.js'
 import { buildRelationIndex, linkCandidates, relationMembers, relationTargets } from '../services/productRelations.js'
 import { selectImagesForSnapshot } from '../services/imageResolution.js'
+import { getOriginalPriceHistory } from '../services/originalPriceHistory.js'
 import type { ProductDetail, ProductEntry, ProductSearchType, GiftType } from '../../src/types/index.js'
 
 const router = Router()
@@ -67,6 +68,19 @@ router.get('/search', async (req, res, next) => {
 
     const products = await searchProducts(type || 'productName', keyword, req.query.exact === 'true', style, req.query.groupRelated === 'true')
     res.json(products)
+  } catch (err) {
+    next(err)
+  }
+})
+
+// GET /api/products/original-prices - Same shop/product across all order categories
+router.get('/original-prices', async (req, res, next) => {
+  try {
+    const { shopName, productName } = req.query
+    if (typeof shopName !== 'string' || !shopName.trim() || typeof productName !== 'string' || !productName.trim()) {
+      return res.status(400).json({ message: '请提供有效的店铺名称和商品名称' })
+    }
+    res.json(getOriginalPriceHistory(await loadDatabase(), shopName, productName))
   } catch (err) {
     next(err)
   }

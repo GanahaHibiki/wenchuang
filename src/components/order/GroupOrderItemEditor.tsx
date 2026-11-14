@@ -6,6 +6,7 @@ import StyleInput from '@/components/common/StyleInput'
 import ArtistInput from '@/components/common/ArtistInput'
 import ImageUploader from '@/components/common/ImageUploader'
 import { wishApi, type WishProduct } from '@/api/client'
+import OriginalPriceInput, { OriginalPriceDraftProvider, OriginalPriceHistoryProvider, useOriginalPriceFields } from './OriginalPriceInput'
 
 interface ShopItemsGroup {
   shopId: string
@@ -35,6 +36,7 @@ export default function GroupOrderItemEditor({ shopGroups, onSave, onCancel, exi
   const [editedGroups, setEditedGroups] = useState<ShopItemsGroup[]>(
     JSON.parse(JSON.stringify(shopGroups))
   )
+  const priceFields = useOriginalPriceFields()
   const [newImages, setNewImages] = useState<Map<string, File>>(new Map())
   const [expandedShops, setExpandedShops] = useState<Set<string>>(
     new Set(shopGroups.map(g => g.shopId))
@@ -276,29 +278,36 @@ export default function GroupOrderItemEditor({ shopGroups, onSave, onCancel, exi
       originalPrice: 0,
     }
 
+    priceFields.markNew(newSpec)
     updateItem(shopId, itemIndex, {
       specifications: [...item.specifications, newSpec]
     })
   }
 
   const updateSpecification = (shopId: string, itemIndex: number, specIndex: number, updates: Partial<Specification>) => {
-    const item = editedGroups.find(g => g.shopId === shopId)?.items[itemIndex]
-    if (item) {
-      const newSpecs = [...item.specifications]
-      const currentSpec = newSpecs[specIndex]
+    setEditedGroups(groups => groups.map(group => group.shopId !== shopId ? group : {
+      ...group,
+      items: group.items.map((item, index) => {
+        if (index !== itemIndex) return item
+        const newSpecs = [...item.specifications]
+        const currentSpec = newSpecs[specIndex]
+        if (!currentSpec) return item
+        const nextUpdates = { ...updates }
 
-      // If type is changing, recalculate sequenceNumber for the new type
-      if (updates.type && updates.type !== currentSpec.type) {
-        const existingOfNewType = item.specifications.filter((s, i) => i !== specIndex && s.type === updates.type)
-        const nextSeq = existingOfNewType.length > 0
-          ? Math.max(...existingOfNewType.map(s => s.sequenceNumber || 1)) + 1
-          : 1
-        updates.sequenceNumber = nextSeq
-      }
+        // If type is changing, recalculate sequenceNumber for the new type
+        if (nextUpdates.type && nextUpdates.type !== currentSpec.type) {
+          const existingOfNewType = item.specifications.filter((s, i) => i !== specIndex && s.type === nextUpdates.type)
+          nextUpdates.sequenceNumber = existingOfNewType.length > 0
+            ? Math.max(...existingOfNewType.map(s => s.sequenceNumber || 1)) + 1
+            : 1
+        }
 
-      newSpecs[specIndex] = { ...currentSpec, ...updates }
-      updateItem(shopId, itemIndex, { specifications: newSpecs })
-    }
+        const changesCategory = nextUpdates.type !== undefined || nextUpdates.customType !== undefined
+        newSpecs[specIndex] = { ...currentSpec, ...nextUpdates }
+        priceFields.inherit(currentSpec, newSpecs[specIndex], changesCategory)
+        return { ...item, specifications: newSpecs }
+      }),
+    }))
   }
 
   const removeSpecification = (shopId: string, itemIndex: number, specIndex: number) => {
@@ -420,6 +429,7 @@ export default function GroupOrderItemEditor({ shopGroups, onSave, onCancel, exi
   }
 
   return (
+    <OriginalPriceDraftProvider>
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-lg max-w-6xl w-full max-h-[90vh] overflow-y-auto">
         <div className="sticky top-0 bg-white border-b px-6 py-4 flex items-center justify-between">
@@ -495,7 +505,9 @@ export default function GroupOrderItemEditor({ shopGroups, onSave, onCancel, exi
               {expandedShops.has(group.shopId) && (
                 <div className="p-4 space-y-4">
                   {group.items.map((item, itemIndex) => (
-                    <div key={item.id} className="border rounded-lg p-4 space-y-3">
+                    <OriginalPriceHistoryProvider key={item.id} shopName={group.shopName} productName={item.product.name}
+                      draftItems={group.items.filter(entry => entry.id !== item.id).map(entry => ({ productName: entry.product.name, specifications: entry.specifications }))}>
+                    <div className="border rounded-lg p-4 space-y-3">
                       <div className="flex items-start gap-4">
                         {/* Image */}
                         <div className="flex-shrink-0 w-32">
@@ -644,15 +656,12 @@ export default function GroupOrderItemEditor({ shopGroups, onSave, onCancel, exi
                                     placeholder="购买单价"
                                   />
                                   <span>/</span>
-                                  <input
-                                    type="number"
-                                    step="0.01"
-                                    value={spec.originalPrice || 0}
-                                    onChange={(e) => updateSpecification(group.shopId, itemIndex, specIndex, {
-                                      originalPrice: parseFloat(e.target.value) || 0
-                                    })}
+                                  <OriginalPriceInput
+                                    spec={spec}
+                                    fieldId={`${item.id}:${priceFields.id(spec)}`}
+                                    autoFill={priceFields.isNew(spec)}
+                                    onChange={price => updateSpecification(group.shopId, itemIndex, specIndex, { originalPrice: price })}
                                     className="w-20 px-2 py-1 border rounded"
-                                    placeholder="原价"
                                   />
                                   <span>
                                     = ¥{((spec.quantity * (spec.purchasePrice || 0)).toFixed(2))}
@@ -678,6 +687,7 @@ export default function GroupOrderItemEditor({ shopGroups, onSave, onCancel, exi
                         </button>
                       </div>
                     </div>
+                    </OriginalPriceHistoryProvider>
                   ))}
 
                   <button
@@ -701,5 +711,6 @@ export default function GroupOrderItemEditor({ shopGroups, onSave, onCancel, exi
         </div>
       </div>
     </div>
+    </OriginalPriceDraftProvider>
   )
 }

@@ -1,21 +1,34 @@
-import { useState, useEffect } from 'react'
-import type { Specification, SpecificationType, GiftType } from '@/types'
+import { useState, useEffect, useRef } from 'react'
+import type { Specification, SpecificationType } from '@/types'
+import OriginalPriceInput, { OriginalPriceHistoryProvider } from '../OriginalPriceInput'
 import { SPECIFICATION_TYPES, MULTI_ENTRY_TYPES } from '@/types'
 
 interface SpecificationFormProps {
   specifications: Specification[]
   onChange: (specs: Specification[]) => void
   showPurchasePrice: boolean // true for purchased items, false for gifts/small gifts
+  shopName: string
+  productName: string
+  fieldId: string
+  draftItems?: { productName: string; specifications: Specification[] }[]
 }
 
 export default function SpecificationForm({
   specifications,
   onChange,
   showPurchasePrice,
+  shopName,
+  productName,
+  fieldId,
+  draftItems,
 }: SpecificationFormProps) {
   const [selectedTypes, setSelectedTypes] = useState<Set<SpecificationType>>(
     new Set(specifications.map((s) => s.type))
   )
+
+  // Several price suggestions can arrive together; accumulate changes before the parent rerenders.
+  const latestSpecifications = useRef(specifications)
+  latestSpecifications.current = specifications
 
   // Sync selectedTypes when specifications change (e.g., when switching to a new item)
   useEffect(() => {
@@ -60,9 +73,10 @@ export default function SpecificationForm({
     field: keyof Specification,
     value: number | string
   ) => {
-    const newSpecs = specifications.map((s) =>
+    const newSpecs = latestSpecifications.current.map((s) =>
       s.type === type && s.sequenceNumber === seqNum ? { ...s, [field]: value } : s
     )
+    latestSpecifications.current = newSpecs
     onChange(newSpecs)
   }
 
@@ -95,6 +109,7 @@ export default function SpecificationForm({
   }
 
   return (
+    <OriginalPriceHistoryProvider shopName={shopName} productName={productName} draftItems={draftItems}>
     <div className="space-y-4">
       {/* Type selection */}
       <div className="grid grid-cols-4 gap-2">
@@ -199,20 +214,10 @@ export default function SpecificationForm({
 
                 <label className="flex items-center gap-1">
                   <span className="text-sm text-gray-600">原价:</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={spec.originalPrice}
-                    onChange={(e) =>
-                      updateSpec(
-                        type,
-                        spec.sequenceNumber,
-                        'originalPrice',
-                        parseFloat(e.target.value) || 0
-                      )
-                    }
-                    className="w-24 px-2 py-1 border rounded"
+                  <OriginalPriceInput
+                    spec={spec}
+                    fieldId={`${fieldId}:${type}:${spec.sequenceNumber}`}
+                    onChange={price => updateSpec(type, spec.sequenceNumber, 'originalPrice', price)}
                   />
                 </label>
 
@@ -231,5 +236,6 @@ export default function SpecificationForm({
         )
       })}
     </div>
+    </OriginalPriceHistoryProvider>
   )
 }

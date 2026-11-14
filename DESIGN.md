@@ -2,8 +2,8 @@
 
 ## 1. 文档定位
 
-- **版本**：1.36（下单时间全角输入的IME重复符号修复）
-- **核对基线**：本次下单时间输入修复；全角转换延后到Enter/失焦保存，不在组合输入中改写文本。
+- **版本**：1.37（同商品规格的历史原价自动填充）
+- **核对基线**：本次原价复用更新；仅预填新录入规格，不迁移或改写历史订单原价。
 - **性质**：当前实现说明（as-built），不是未来架构提案或已通过测试的证明。
 - **依据**：`package.json`、`vite.config.ts`、`src/`、`server/`、`scripts/`；业务目标另见 `需求.md`。
 - **维护规则**：实现行为与需求不一致时，本文件记录实际行为，并在“限制与待改进”中列出差异；不得把未实现能力描述为已完成。
@@ -27,6 +27,7 @@
 9. 美工：商品选填名称，已有商品可补填/修改/清除，普通及拼单录入/编辑支持，主页可按作者名称搜索。
 10. 风格分类：食物系、盐系、可爱系、花卉系、复古系、其他；商品浏览支持与名称搜索叠加的分类筛选，已有/新录入商品可编辑分类。
 11. 同款关联：不同店铺不同名字的已录入商品可人工关联；新订单也可选择关联，图库单卡、商品/店铺名称对应、最高像素图片、详情按各商品分别显示全部订单。
+12. 原价复用：同店铺同商品同规格的历史原价唯一时自动预填，不一致时提示并由用户选择；普通/拼单新录入及编辑时新增规格支持，保留手动输入。
 
 ### 2.2 范围边界
 
@@ -190,7 +191,7 @@ interface Database {
 
 - 多条追加类型：卡头、封口贴、长贴、其他贴纸、其他衍生。
 - 其他贴纸/其他衍生通过 `customType` 输入自定义名称。
-- 录入表单选中新规格默认为数量1、原价0；已购另有购入价0。价格输入 `min=0`，不是旧设计中的“严格正数”。数量使用整数解析，空/0输入回退1；HTML约束不等于后端验证。
+- 录入表单选中新规格默认为数量1、原价0；已购另有购入价0。符合4.6节历史原价复用条件时，仅原价自动预填；无记录或多价待选择时保持0。价格输入 `min=0`，不是旧设计中的“严格正数”。数量使用整数解析，空/0输入回退1；HTML约束不等于后端验证。
 - 追加序号取当前同类型最大序号+1，删除不保证立即连续重排。
 - 详情页按单条订单项的“显示名称”统计多条规格，只有同名多条时显示序号，不是整个订单跨商品统一计数。
 - 礼品类型：满赠礼、宣传礼、手速礼、高消礼、小时礼、新客礼、回购礼、其他。`giftType: '其他'` 时可保存 `customGiftType`。
@@ -225,6 +226,17 @@ interface Database {
 - 订单项通过 `relatedProductIds?: string[]` 提交关联，未传时保留/继承已有同款关系；显式空数组断开，非空数组更新。新物理Product ID、同名重复录入及同店源的名称/图片替换可保留源关联。非法目标在店铺或图片变更前校验。
 - 删除前展开历史IDs，删除后清理消失商品；同店同名仍有订单记录时其关联保留，剩余只有一个逻辑商品的组无需保留。
 - `ProductReference` 提供id/name/shopId/shopName及图片等字段。分组图库返回 `linkedProducts`；关联详情另外返回每个成员的entries、relationTargets和可选displayImage，原entries仍是请求源商品历史。
+
+### 4.6 原价历史与自动填充
+
+- 原价仍存储在 `Specification.originalPrice`，不是Product属性；新增 `OriginalPriceHistory {type, customType?, prices: number[]}` 只是查询响应，不改变数据库模型或历史记录。
+- 按店铺名＋商品名去首尾空白、大小写无关精确匹配，聚合普通订单和拼单的全部已购/礼品/小礼物规格。拼单按各OrderItem.shopId查实际店铺，不能用顶层特殊拼单店铺；跨店同名、相似前缀店铺及仅关联的同款商品不混入。
+- 规格按type匹配；其他贴纸/其他衍生另按去首尾空白、大小写无关的customType匹配。序号不是价格身份：同类型多条规格不同原价时一并显示候选，不按序号擅自取值。
+- 原价去重后按数值升序；有效原价为有限且≥0的数字，0也属于已录入价格。唯一值自动预填；多值时显示“历史原价不一致，请选择或手动输入”和候选下拉，不默认选最近记录，也不要求历史值与购入价一致。
+- 查询只返回价格分组，使用一次数据库快照，无图片检查或迁移。数据库加载本身仍有第8节的既有序号修复/异常初始化风险，不能视为完全无写盘副作用。
+- 普通三步骤与拼单规格表单、普通/拼单编辑器的新增规格共用OriginalPriceInput。当前订单此前录入、其他商品项中同名商品的规格也可成为候选；跨三类别复用仅原价，不复制数量或购入价。
+- 编辑器打开时不自动改写已有规格（包括原价0）；新增规格或明确改变规格类别后可预填仍未手动填写的价格。手动输入、明确输入0和候选选择都有草稿期保护，晚到的响应和步骤返回不覆盖；切换店铺/商品时先清除上一范围自动填入的价格，不清除用户手改值。
+- 商品查询250ms去抖，旧范围的异步响应被忽略；加载失败提示可手动输入，不阻塞正常录入。草稿决策只存内存，刷新后不保留；UI-only draftId和编辑规格WeakMap身份用于隔离删除/切换后的表单，不写入订单payload或改动持久化ID。
 
 ## 5. 金额、排序和状态
 
@@ -475,6 +487,7 @@ Set、散件、商品详情以及订单列表/详情的GET请求各读取一次�
 | POST | `/shops` | JSON `{name}`，201 Shop；不强制去重 |
 | GET | `/products` | 全部持久化Product（不限有订单），Product[] |
 | GET | `/products/artists` | 当前商品表的非空美工名称string[]，去首尾空白、大小写无关去重；一次数据库读取，不返回商品/图片或修改数据 |
+| GET | `/products/original-prices` | query `shopName/productName`，同店同商品的`{type, customType?, prices: number[]}[]`；跨订单类别聚合，不跨店关联，无记录[]；缺失/非法/空参数400，单次快照读取 |
 | GET | `/products/search` | query `type=productName\|shopName\|artist`、`keyword`、可选`exact=true`、`style`（六种合法值）和`groupRelated=true`，组合过滤后的去重/同款商品+shopName；非法/空style返回400 |
 | PATCH | `/products/:id/artist` | JSON `{artist: string}`，trim后同步关联商品；空白清除，返回更新后的Product；非字符串400、缺失商品404 |
 | PATCH | `/products/:id/style` | JSON `{style: ProductStyle \| ''}`，同步关联商品分类，空字符串重置食物系；非法分类400、缺失商品404，返回Product |
@@ -614,6 +627,8 @@ data/
 | `server/services/` | JSON及图片文件操作；productAssociations为商品详情/作者更新/继承建立请求内关联索引 |
 | `src/components/common/ArtistInput.tsx` | 新订单与编辑界面的统一可选美工输入框 |
 | `src/components/common/StyleInput.tsx` | 新订单与编辑界面的统一风格分类选择框 |
+| `src/components/order/OriginalPriceInput.tsx` | 原价输入/冲突候选、按商品查询与草稿期手动值保护、编辑器新规格UI身份 |
+| `src/utils/originalPrices.ts`、`server/services/originalPriceHistory.ts` | 规格价格键/分组去重与单快照同店同商品的历史原价聚合 |
 | `src/components/common/RelatedProductSelector.tsx` | 可多选的其他店铺同款候选与已有源关联加载 |
 | `src/components/product/ProductOrderRecords.tsx` | 源商品及同款各成员的分类订单记录渲染 |
 | `server/services/productRelations.ts`、`imageResolution.ts` | 请求内关联索引/组更新/清理、只读分辨率缓存与选图 |
@@ -746,6 +761,19 @@ node scripts/test-relations.cjs
 - `node scripts/test-order-overview.cjs`、`NODE_PATH=/path/to/playwright/node_modules node scripts/test-order-overview-ui.cjs`、同方式的`test-navigation.cjs`以及`npx --no-install vite build`通过。`npm run build`仍受原TS6306/TS6310引用配置阻塞；独立前端类型诊断与HEAD比较24→24，新增0。
 - 仅模拟API/假文件系统，未访问真实data，未验证各操作系统实际输入法或真实磁盘保存。
 
+### 12.14 历史原价复用验证
+
+```sh
+node scripts/test-original-prices.cjs
+NODE_PATH=/path/to/playwright/node_modules node scripts/test-original-price-ui.cjs
+```
+
+- 后端使用实际路由/数据库代码＋假JSON文件系统：普通三类别及拼单历史、同店同名多Product ID、唯一/冲突/0原价、自定义名称、多条规格、非法原价跳过、精确店铺隔离及跨店同款排除、非法参数400、无记录、单快照/查询不写库；提交所选原价后重新读取确认保留，金额仍按数量×购入价计算。
+- 模拟API浏览器测试通过：唯一预填、多价下拉选择、自定义及多条规格、三步骤和同订单未提交商品复用、手动0与步骤返回、迟到/旧范围响应隔离、切换先清除旧自动价、失败降级、拼单双店同名不同价、两种编辑器保留原规格且新增规格/商品预填与提交。删除草稿项或规格后不转移手动决策，多条规格的同时预填更新可累积而不互相覆盖；UI身份不进入payload。
+- 原导航、风格与同款浏览器回归通过；`node scripts/test-relations.cjs`（包含原风格/美工/查询性能模拟）通过。相应测试harness新增明确的价格工具白名单与接口mock，不放宽数据访问。
+- `npx --no-install vite build`通过；`npm run build`仍受原TS6306/TS6310项目引用配置阻塞。独立TypeScript检查与修改前HEAD比较：前端24→23、后端20→20，新增0；未放宽或更改配置。
+- 截图为`artifacts/original-price-choice.png`，仅虚构数据、不提交。所有验证未启动真实后端、访问个人data或验证真实HTTP/磁盘/图片持久化。
+
 ## 13. 文档演进
 
 | 版本 | 记录 |
@@ -767,3 +795,4 @@ node scripts/test-relations.cjs
 | **1.34** | 关联同款共享美工及分类，初次以当前商品统一整组；普通/拼单保存按最终成员同步，解除/替换不误改旧成员，字段冲突分别取最后显式值；更新同步提示和回归脚本。 |
 | **1.35** | 两栏订单表头随窗口滚动冻结；备注支持选中文字标红、区间持久化及编辑预览；下单时间全角转半角、有效日期校验、内联错误与失败重试；补充模拟回归与类型基线比较。 |
 | **1.36** | 修复onChange转写打断IME导致全角符号重复提交；转换延后至Enter/失焦保存，兼容确认键229；增加浏览器原生组合输入、连续提交、光标及取消回归。 |
+| **1.37** | 同店同商品同规格唯一历史原价自动填充，多价提示选择；跨三类别及普通/拼单录入编辑，保护手动值与原规格，新增单快照价格API和模拟回归。 |

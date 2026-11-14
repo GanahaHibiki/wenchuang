@@ -5,6 +5,7 @@ import StepPurchased, { PurchasedItemData } from './StepPurchased'
 import StepGifts, { GiftItemData } from './StepGifts'
 import StepSmallGifts, { SmallGiftItemData } from './StepSmallGifts'
 import { orderApi, wishApi } from '@/api/client'
+import { OriginalPriceDraftProvider } from '../OriginalPriceInput'
 
 type Step = 'shop' | 'purchased' | 'gifts' | 'smallGifts'
 
@@ -24,7 +25,7 @@ export default function OrderEntry() {
   // Form data
   const [shopName, setShopName] = useState('')
   const [purchasedItems, setPurchasedItems] = useState<PurchasedItemData[]>([
-    { productName: '', image: null, imagePreview: null, specifications: [] },
+    { draftId: 'initial-purchased', productName: '', image: null, imagePreview: null, specifications: [] },
   ])
   const [giftItems, setGiftItems] = useState<GiftItemData[]>([])
   const [smallGiftItems, setSmallGiftItems] = useState<SmallGiftItemData[]>([])
@@ -124,6 +125,7 @@ export default function OrderEntry() {
   }
 
   return (
+    <OriginalPriceDraftProvider>
     <div className="max-w-4xl mx-auto">
       {/* Progress bar */}
       <div className="mb-8">
@@ -178,6 +180,7 @@ export default function OrderEntry() {
         {currentStep === 'purchased' && (
           <StepPurchased
             items={purchasedItems}
+            previousItems={[...giftItems, ...smallGiftItems]}
             onChange={setPurchasedItems}
             onNext={() => setCurrentStep('gifts')}
             onBack={() => setCurrentStep('shop')}
@@ -193,6 +196,7 @@ export default function OrderEntry() {
             onBack={() => setCurrentStep('purchased')}
             shopName={shopName}
             previousItems={purchasedItems.map(item => ({
+              specifications: item.specifications,
               productName: item.productName,
               sourceProductId: item.sourceProductId,
               relatedProducts: item.relatedProducts,
@@ -214,6 +218,7 @@ export default function OrderEntry() {
             shopName={shopName}
             previousItems={[
               ...purchasedItems.map(item => ({
+                specifications: item.specifications,
                 productName: item.productName,
                 sourceProductId: item.sourceProductId,
                 relatedProducts: item.relatedProducts,
@@ -223,6 +228,7 @@ export default function OrderEntry() {
                 image: item.image
               })),
               ...giftItems.map(item => ({
+                specifications: item.specifications,
                 productName: item.productName,
                 sourceProductId: item.sourceProductId,
                 relatedProducts: item.relatedProducts,
@@ -236,5 +242,6 @@ export default function OrderEntry() {
         )}
       </div>
     </div>
+    </OriginalPriceDraftProvider>
   )
 }

@@ -127,7 +127,8 @@ async function pick(page, name, shop) {
             }
           }
         }
-      } else if (url.pathname.startsWith('/api/products/')) data = detail(url.pathname.split('/').pop())
+      } else if (url.pathname === '/api/products/original-prices') data = []
+      else if (url.pathname.startsWith('/api/products/')) data = detail(url.pathname.split('/').pop())
       else if (url.pathname.startsWith('/api/shops')) data = ['店铺甲', '店铺乙', '店铺丙'].map(name => ({ id: `shop-${name}`, name, createdAt: '2026-01-01' }))
       else if (url.pathname.startsWith('/api/wishes')) data = []
       else if (request.method() === 'POST' && (url.pathname === '/api/orders' || url.pathname === '/api/orders/group')) {

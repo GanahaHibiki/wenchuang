@@ -8,6 +8,7 @@ import type {
   ProductSearchType,
   ProductStyle,
   ProductReference,
+  OriginalPriceHistory,
   WishItem,
 } from '@/types'
 
@@ -113,6 +114,11 @@ export const productApi = {
   getAll: () => request<Product[]>('/products'),
 
   getArtists: () => request<string[]>('/products/artists'),
+
+  getOriginalPrices: (shopName: string, productName: string) => {
+    const params = new URLSearchParams({ shopName, productName })
+    return request<OriginalPriceHistory[]>(`/products/original-prices?${params}`)
+  },
 
   search: (type: ProductSearchType, keyword: string, exact = false, style?: ProductStyle, groupRelated = false) =>
     request<ProductWithShop[]>(`/products/search?type=${type}&keyword=${encodeURIComponent(keyword)}${exact ? '&exact=true' : ''}${style ? `&style=${encodeURIComponent(style)}` : ''}${groupRelated ? '&groupRelated=true' : ''}`),

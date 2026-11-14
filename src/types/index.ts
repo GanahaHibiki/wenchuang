@@ -100,6 +100,12 @@ export const SPECIFICATION_DISPLAY_ORDER: SpecificationType[] = [
 // Types that support multiple entries
 export const MULTI_ENTRY_TYPES: SpecificationType[] = ['卡头', '封口贴', '长贴', '其他贴纸', '其他衍生']
 
+export interface OriginalPriceHistory {
+  type: SpecificationType
+  customType?: string
+  prices: number[]
+}
+
 export interface Specification {
   type: SpecificationType
   customType?: string // Custom type name when type is '其他衍生'

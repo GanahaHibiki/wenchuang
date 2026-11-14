@@ -10,6 +10,7 @@ import ImageUploader from '@/components/common/ImageUploader'
 import SpecificationForm from './SpecificationForm'
 
 export interface GiftItemData {
+  draftId?: string // UI-only identity; not sent in order payloads
   giftType: GiftType
   customGiftType?: string
   productName: string
@@ -29,7 +30,7 @@ interface StepGiftsProps {
   onNext: () => void
   onBack: () => void
   shopName: string
-  previousItems: Omit<PurchasedItemData, 'specifications' | 'isFromWish'>[]
+  previousItems: Omit<PurchasedItemData, 'isFromWish'>[]
 }
 
 export default function StepGifts({
@@ -276,6 +277,7 @@ export default function StepGifts({
     if (items.length > 0 && !isCurrentItemValid()) return
 
     const newItem: GiftItemData = {
+      draftId: crypto.randomUUID(),
       giftType: '满赠礼',
       customGiftType: '',
       productName: '',
@@ -471,7 +473,12 @@ export default function StepGifts({
                 规格选择 <span className="text-red-500">*</span>
               </label>
               <SpecificationForm
+                key={currentItem.draftId || currentIndex}
                 specifications={currentItem.specifications}
+                shopName={shopName}
+                productName={currentItem.productName}
+                fieldId={`gift:${currentItem.draftId || currentIndex}`}
+                draftItems={[...previousItems, ...items.filter((_, index) => index !== currentIndex)]}
                 onChange={(specs) => updateCurrentItem({ specifications: specs })}
                 showPurchasePrice={false}
               />

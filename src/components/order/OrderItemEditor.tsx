@@ -5,6 +5,7 @@ import { productApi } from '@/api/client'
 import StyleInput from '@/components/common/StyleInput'
 import ArtistInput from '@/components/common/ArtistInput'
 import ImageUploader from '@/components/common/ImageUploader'
+import OriginalPriceInput, { OriginalPriceDraftProvider, OriginalPriceHistoryProvider, useOriginalPriceFields } from './OriginalPriceInput'
 
 interface OrderItemEditorProps {
   items: (OrderItem & { product: Product })[]
@@ -31,6 +32,7 @@ export default function OrderItemEditor({
   existingProducts
 }: OrderItemEditorProps) {
   const [editedItems, setEditedItems] = useState(items)
+  const priceFields = useOriginalPriceFields()
   const [newImages, setNewImages] = useState<Map<string, File>>(new Map())
   const [imagePreviews, setImagePreviews] = useState<Map<string, string>>(new Map())
   const [shopProducts, setShopProducts] = useState<Product[]>([])
@@ -142,11 +144,16 @@ export default function OrderItemEditor({
   }
 
   const updateSpecification = (itemIndex: number, specIndex: number, field: keyof Specification, value: any) => {
-    const newItems = [...editedItems]
-    const specs = [...newItems[itemIndex].specifications]
-    specs[specIndex] = { ...specs[specIndex], [field]: value }
-    newItems[itemIndex] = { ...newItems[itemIndex], specifications: specs }
-    setEditedItems(newItems)
+    setEditedItems(items => items.map((item, index) => {
+      if (index !== itemIndex) return item
+      const specs = [...item.specifications]
+      const previous = specs[specIndex]
+      if (!previous) return item
+      const changesCategory = field === 'type' || field === 'customType'
+      specs[specIndex] = { ...previous, [field]: value }
+      priceFields.inherit(previous, specs[specIndex], changesCategory)
+      return { ...item, specifications: specs }
+    }))
   }
 
   const addSpecification = (itemIndex: number) => {
@@ -162,6 +169,7 @@ export default function OrderItemEditor({
       originalPrice: 0
     }
 
+    priceFields.markNew(newSpec)
     specs.push(newSpec)
     newItems[itemIndex] = { ...newItems[itemIndex], specifications: specs }
     setEditedItems(newItems)
@@ -185,6 +193,7 @@ export default function OrderItemEditor({
       originalPrice: 0
     }
 
+    priceFields.markNew(newSpec)
     specs.push(newSpec)
     newItems[itemIndex] = { ...newItems[itemIndex], specifications: specs }
     setEditedItems(newItems)
@@ -239,6 +248,7 @@ export default function OrderItemEditor({
         createdAt: new Date().toISOString()
       }
     }
+    newItem.specifications.forEach(spec => priceFields.markNew(spec))
     setEditedItems([...editedItems, newItem])
   }
 
@@ -265,6 +275,7 @@ export default function OrderItemEditor({
   )
 
   return (
+    <OriginalPriceDraftProvider>
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-lg max-w-6xl w-full max-h-[90vh] overflow-y-auto">
         <div className="sticky top-0 bg-white border-b px-6 py-4 flex items-center justify-between">
@@ -289,7 +300,9 @@ export default function OrderItemEditor({
 
         <div className="p-6 space-y-6">
           {editedItems.map((item, itemIndex) => (
-            <div key={item.id} className="border rounded-lg p-4 space-y-3">
+            <OriginalPriceHistoryProvider key={item.id} shopName={shopName} productName={item.product.name}
+              draftItems={editedItems.filter(entry => entry.id !== item.id).map(entry => ({ productName: entry.product.name, specifications: entry.specifications }))}>
+            <div className="border rounded-lg p-4 space-y-3">
               <div className="flex items-start gap-4">
                 {/* Image */}
                 <div className="flex-shrink-0">
@@ -472,13 +485,12 @@ export default function OrderItemEditor({
                               </>
                             )}
 
-                            <input
-                              type="number"
-                              step="0.01"
-                              value={spec.originalPrice}
-                              onChange={(e) => updateSpecification(itemIndex, specIndex, 'originalPrice', parseFloat(e.target.value) || 0)}
+                            <OriginalPriceInput
+                              spec={spec}
+                              fieldId={`${item.id}:${priceFields.id(spec)}`}
+                              autoFill={priceFields.isNew(spec)}
+                              onChange={price => updateSpecification(itemIndex, specIndex, 'originalPrice', price)}
                               className="w-20 px-2 py-1 border rounded"
-                              placeholder="原价"
                             />
 
                             {category === 'purchased' && (
@@ -509,6 +521,7 @@ export default function OrderItemEditor({
                 </button>
               </div>
             </div>
+            </OriginalPriceHistoryProvider>
           ))}
 
           {editedItems.length === 0 && (
@@ -527,5 +540,6 @@ export default function OrderItemEditor({
         </div>
       </div>
     </div>
+    </OriginalPriceDraftProvider>
   )
 }

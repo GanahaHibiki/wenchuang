@@ -8,6 +8,7 @@ import ImageUploader from '@/components/common/ImageUploader'
 import SpecificationForm from './SpecificationForm'
 
 export interface PurchasedItemData {
+  draftId?: string // UI-only identity; not sent in order payloads
   productName: string
   artist?: string
   style?: ProductStyle | ''
@@ -25,6 +26,7 @@ interface StepPurchasedProps {
   onNext: () => void
   onBack: () => void
   shopName: string
+  previousItems?: { productName: string; specifications: Specification[] }[]
 }
 
 export default function StepPurchased({
@@ -33,6 +35,7 @@ export default function StepPurchased({
   onNext,
   onBack,
   shopName,
+  previousItems = [],
 }: StepPurchasedProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [lastCheckedName, setLastCheckedName] = useState('')
@@ -236,6 +239,7 @@ export default function StepPurchased({
     if (!isCurrentItemValid()) return
 
     const newItem: PurchasedItemData = {
+      draftId: crypto.randomUUID(),
       productName: '',
       image: null,
       imagePreview: null,
@@ -382,7 +386,12 @@ export default function StepPurchased({
               规格选择 <span className="text-red-500">*</span>
             </label>
             <SpecificationForm
+              key={currentItem.draftId || currentIndex}
               specifications={currentItem.specifications}
+              shopName={shopName}
+              productName={currentItem.productName}
+              fieldId={`purchased:${currentItem.draftId || currentIndex}`}
+              draftItems={[...previousItems, ...items.filter((_, index) => index !== currentIndex)]}
               onChange={(specs) => updateCurrentItem({ specifications: specs })}
               showPurchasePrice={true}
             />

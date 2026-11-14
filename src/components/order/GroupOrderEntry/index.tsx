@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import ShopItemsEntry from './ShopItemsEntry'
 import { orderApi, wishApi } from '@/api/client'
 import type { PurchasedItemData } from '../OrderEntry/StepPurchased'
+import { OriginalPriceDraftProvider } from '../OriginalPriceInput'
 
 export interface ShopItemsData {
   shopName: string
@@ -12,7 +13,7 @@ export interface ShopItemsData {
 export default function GroupOrderEntry() {
   const navigate = useNavigate()
   const [shopItemsList, setShopItemsList] = useState<ShopItemsData[]>([
-    { shopName: '', items: [{ productName: '', image: null, imagePreview: null, specifications: [] }] }
+    { shopName: '', items: [{ draftId: 'initial-group', productName: '', image: null, imagePreview: null, specifications: [] }] }
   ])
   const [currentShopIndex, setCurrentShopIndex] = useState(0)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -44,7 +45,7 @@ export default function GroupOrderEntry() {
 
     setShopItemsList([...shopItemsList, {
       shopName: '',
-      items: [{ productName: '', image: null, imagePreview: null, specifications: [] }]
+      items: [{ draftId: crypto.randomUUID(), productName: '', image: null, imagePreview: null, specifications: [] }]
     }])
     setCurrentShopIndex(shopItemsList.length)
   }
@@ -143,6 +144,7 @@ export default function GroupOrderEntry() {
   )
 
   return (
+    <OriginalPriceDraftProvider>
     <div className="max-w-4xl mx-auto">
       <div className="mb-6 bg-blue-50 border border-blue-200 rounded-lg p-4">
         <p className="text-sm text-blue-800">
@@ -222,5 +224,6 @@ export default function GroupOrderEntry() {
         </button>
       </div>
     </div>
+    </OriginalPriceDraftProvider>
   )
 }

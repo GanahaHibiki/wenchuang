@@ -101,6 +101,7 @@ function loadHandlers(source, filename) {
       if (name.includes('services/database')) return database
       if (name.includes('services/productAssociations')) return associationsModule.exports
       if (name.includes('services/productRelations')) return relationsModule.exports
+      if (name.includes('services/originalPriceHistory')) return {}
       if (name.includes('services/imageResolution')) return { selectImagesForSnapshot: () => async () => undefined }
       if (name.includes('services/imageService')) return {}
       if (name === 'sharp') return () => { throw new Error('Image writes are not permitted in this test') }

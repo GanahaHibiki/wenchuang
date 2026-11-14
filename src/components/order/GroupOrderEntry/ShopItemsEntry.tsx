@@ -264,6 +264,7 @@ export default function ShopItemsEntry({
     if (!isValid) return
 
     const newItem: PurchasedItemData = {
+      draftId: crypto.randomUUID(),
       productName: '',
       image: null,
       imagePreview: null,
@@ -406,7 +407,12 @@ export default function ShopItemsEntry({
               规格选择 <span className="text-red-500">*</span>
             </label>
             <SpecificationForm
+              key={currentItem.draftId || `${shopName}:${currentIndex}`}
               specifications={currentItem.specifications}
+              shopName={shopName}
+              productName={currentItem.productName}
+              fieldId={`group:${currentItem.draftId || `${shopName}:${currentIndex}`}`}
+              draftItems={items.filter((_, index) => index !== currentIndex)}
               onChange={(specs) => updateCurrentItem({ specifications: specs })}
               showPurchasePrice={true}
             />
