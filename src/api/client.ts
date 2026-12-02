@@ -153,7 +153,8 @@ export const productApi = {
     body: JSON.stringify({ style }),
   }),
 
-  getSetProducts: () => request<SetProduct[]>('/products/set-products'),
+  getSetProducts: (style?: ProductStyle) =>
+    request<SetProduct[]>(`/products/set-products${style ? `?style=${encodeURIComponent(style)}` : ''}`),
 
   getLooseItems: () => request<LooseItemProduct[]>('/products/loose-items'),
 

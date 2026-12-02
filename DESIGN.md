@@ -2,8 +2,8 @@
 
 ## 1. 文档定位
 
-- **版本**：1.38（Set购入价、新订单返回定位与未录入美工筛选）
-- **核对基线**：本次浏览和导航更新；价格仅展示，缺失美工仅筛选，不迁移或改写用户订单/商品。
+- **版本**：1.39（Set商品浏览风格分类筛选）
+- **核对基线**：本次Set分类筛选更新；不改变Set门槛、数量/购入价，不迁移或改写商品分类。
 - **性质**：当前实现说明（as-built），不是未来架构提案或已通过测试的证明。
 - **依据**：`package.json`、`vite.config.ts`、`src/`、`server/`、`scripts/`；业务目标另见 `需求.md`。
 - **维护规则**：实现行为与需求不一致时，本文件记录实际行为，并在“限制与待改进”中列出差异；不得把未实现能力描述为已完成。
@@ -396,7 +396,7 @@ giftRatio = totalAmount > 0
 
 ### 6.8 Set和散件统计
 
-两种统计均遍历所有订单项（包含已购、礼品、小礼物），按大小写无关的店铺名+商品名汇总，不按订单类别或到货状态过滤。代表商品ID/图片取遍历遇到的首条，不保证最新。接口仍返回全量数据，但两页首批只渲染50项，靠近底部时逐批追加50项；已显示数量按历史项保存，返回时恢复。两页没有搜索栏或传统分页按钮。
+两种统计均遍历所有订单项（包含已购、礼品、小礼物），按大小写无关的店铺名+商品名汇总，不按订单类别或到货状态过滤。代表商品ID/图片取遍历遇到的首条，不保证最新。接口返回所选范围的完整数组，不做后端分页；两页首批只渲染50项，靠近底部时逐批追加50项，已显示数量按历史项保存，返回时恢复。Set可按风格限制范围，两页仍没有名称搜索栏或传统分页按钮。
 
 Set、散件、商品详情以及订单列表/详情的GET请求各读取一次数据库快照，再构建Product/Shop ID Map查询，循环中不再逐项重新加载整个JSON。商品详情保持原有同店铺同名聚合和记录顺序，原统计数量/排序字段不变，Set另增purchasePrices展示元数据；Map仅存在于本次请求，没有跨请求的数据库缓存。
 
@@ -405,6 +405,10 @@ Set、散件、商品详情以及订单列表/详情的GET请求各读取一次�
 - 每种显示规格的数量下方新增购入单价；按同店同商品同规格聚合全部历史已购记录，去重后数值升序，用`¥10.00 / ¥12.00`显示不同价格，不擅自取最近值，也不是总金额。
 - 只取category=purchased且quantity>0、purchasePrice为有限且≥0的数字；0显示¥0.00，缺失或非法价格不推断为0。礼品/小礼物仍参与数量统计，但不参与购入价；暂无已记录购入价显示“—”。拼单按item.shopId确定实际店铺，不混入其他店铺同名商品。
 - API新增`purchasePrices: Record<SetSpecificationType, number[]>`，不写回订单/Product；前端对旧响应缺此字段兼容为暂无价格。Set规格显示顺序复用SPECIFICATION_DISPLAY_ORDER派生的SET_SPECIFICATION_TYPES，原筛选阈值、图片选择与拼接不变。
+- 新增“全部＋食物系、盐系、可爱系、花卉系、复古系、其他”单选按钮，复用PRODUCT_STYLES，GET可附加style。未传style时返回原全部Set，非法/空style400；缺失/空分类按getProductStyle默认食物系。
+- 先对同店同商品的全部历史记录汇总数量和购入价，再筛选风格与Set门槛，不截断“试吃set≥5”的数量。旧同名历史分类不一致时，该汇总组可在任一匹配分类出现，但始终保留完整数量/价格，不读取跨店同款的分类、不修复旧值。
+- 分类以setStyle保存到历史项，支持URL style初始化；切换分类重置为首批50项，详情返回/刷新恢复当前分类、已显示批次与滚动。保存“全部”使用空字符串而非undefined，确保显式全部可覆盖URL初始分类。
+- 已选图片及拼接提示独立保存，筛选不清空图片，可跨分类选择后拼接；9张上限维持全局已选路径计数。加载时按钮仍可操作，旧请求不能覆盖新分类，分类加载失败可切换恢复，不显示旧分类商品或将失败误报为无商品。
 
 **散件**：分类按钮多选采用OR匹配，未选时显示全部；选中后卡片只显示对应分类的正数规格。分类为折页（含异形）、卡头、卡背、贴纸（封口贴/长贴/其他贴纸）、贴纸包、衍生贴纸（封箱贴/豆丁贴/gift贴）、售后卡、磨砂盒、其他衍生。
 
@@ -497,7 +501,7 @@ Set、散件、商品详情以及订单列表/详情的GET请求各读取一次�
 | GET | `/products/search` | query `type=productName\|shopName\|artist`、`keyword`、可选`exact=true`、`style`（六种合法值）、`groupRelated=true`和`missingArtist=true`，组合过滤后的去重/同款商品+shopName；非法/空style或非true/false的missingArtist返回400；未传/false维持默认搜索 |
 | PATCH | `/products/:id/artist` | JSON `{artist: string}`，trim后同步关联商品；空白清除，返回更新后的Product；非字符串400、缺失商品404 |
 | PATCH | `/products/:id/style` | JSON `{style: ProductStyle \| ''}`，同步关联商品分类，空字符串重置食物系；非法分类400、缺失商品404，返回Product |
-| GET | `/products/set-products` | Set数量汇总数组及按三种Set规格分组的purchasePrices单价数组，不含赠品购入价 |
+| GET | `/products/set-products` | 可选query style（六种分类），汇总后筛选；返回Set数量及purchasePrices单价数组，不含赠品购入价；未传为全部，非法/空style400 |
 | GET | `/products/loose-items` | 散件数量/字典汇总数组 |
 | GET | `/products/:id` | ProductDetail及分类entries |
 | GET | `/products/link-candidates` | query shopName/keyword/productId?，最多50个其他店铺已录入ProductReference；非法源参数400 |
@@ -795,6 +799,18 @@ NODE_PATH=/path/to/playwright/node_modules node scripts/test-browse-enhancements
 - `npm run build`仍因原TS6306/TS6310配置阻塞；`npx --no-install vite build`通过。独立类型基线前端23→23、后端20→20，新增0；未更改或放宽配置。
 - 三张UI截图保存在artifacts，均为虚构数据、不提交。未启动真实后端、访问个人data或验证真实磁盘/图片持久化。
 
+### 12.16 Set风格分类验证
+
+```sh
+node scripts/test-set-styles.cjs
+NODE_PATH=/path/to/playwright/node_modules node scripts/test-set-style-ui.cjs
+```
+
+- 实际Set路由＋假JSON文件系统验证六分类、缺失/空值默认食物系、礼品和拼单归属、同店同品历史先汇总后判断门槛（试吃3＋2仍为5）、完整购入价保留、不同店铺/跨店同款不串分类、默认响应与修改前HEAD一致、非法style400及单快照/无数据写入。
+- 浏览器模拟API验证全部/六按钮、分类数量/价格、跨分类选择及全局9张限制、跨分类拼接请求（仅mock）、同按钮不重复请求、慢旧响应隔离、失败仍能切换恢复、分类空结果、URL初始化与显式全部刷新、深处详情返回恢复分类/批次/位置/选择，以及切换重置首批50项。
+- 原导航浏览器回归、test-relations.cjs所含关系/分类/美工/性能模拟回归通过；Vite打包通过。标准npm run build仍被原TS6306/TS6310配置阻塞；独立类型基线前端23→23、后端20→19，新增0（Set路由req现在被实际使用），未更改配置。
+- 截图artifacts/set-style-filter.png仅虚构数据、不提交。未启动真实后端、访问个人data或验证真实HTTP/磁盘/图片拼接。
+
 ## 13. 文档演进
 
 | 版本 | 记录 |
@@ -818,3 +834,4 @@ NODE_PATH=/path/to/playwright/node_modules node scripts/test-browse-enhancements
 | **1.36** | 修复onChange转写打断IME导致全角符号重复提交；转换延后至Enter/失焦保存，兼容确认键229；增加浏览器原生组合输入、连续提交、光标及取消回归。 |
 | **1.37** | 同店同商品同规格唯一历史原价自动填充，多价提示选择；跨三类别及普通/拼单录入编辑，保护手动值与原规格，新增单快照价格API和模拟回归。 |
 | **1.38** | Set按规格列出已购单价；新订单详情实际上一页为带订单定位的总览；商品浏览缺失美工筛选与搜索/分类AND组合并恢复，补充模拟回归。 |
+| **1.39** | Set新增六风格筛选，汇总后过滤保留门槛及购入价；默认食物系、历史恢复/批次重置、跨分类图片选择与异步隔离，补充模拟验证。 |

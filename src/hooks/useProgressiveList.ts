@@ -13,14 +13,18 @@ export function useProgressiveList<T>(items: T[], stateKey: string, ready: boole
   useEffect(() => {
     const target = loadMoreRef.current
     if (!ready || !hasMore || !target) return
+    let active = true
     const observer = new IntersectionObserver(entries => {
-      if (entries[0].isIntersecting) {
+      if (active && entries[0].isIntersecting) {
         setVisibleCount(count => Math.min(count + BATCH_SIZE, items.length))
       }
     }, { rootMargin: '600px 0px', threshold: 0 })
     observer.observe(target)
-    return () => observer.disconnect()
+    return () => { active = false; observer.disconnect() }
   }, [ready, hasMore, items.length, visibleCount, setVisibleCount])
 
-  return { visibleItems: items.slice(0, visibleCount), hasMore, loadMoreRef }
+  return {
+    visibleItems: items.slice(0, visibleCount), hasMore, loadMoreRef,
+    reset: () => setVisibleCount(BATCH_SIZE),
+  }
 }

@@ -1,38 +1,58 @@
 import { useState, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { productApi, SetProduct } from '@/api/client'
 import { useHistoryState } from '@/hooks/useHistoryState'
 import { useProgressiveList } from '@/hooks/useProgressiveList'
 import LazyImage from '@/components/common/LazyImage'
-import { SET_SPECIFICATION_TYPES } from '@/types'
+import { SET_SPECIFICATION_TYPES, PRODUCT_STYLES, type ProductStyle } from '@/types'
 
 export default function SetProductsPage() {
+  const [searchParams] = useSearchParams()
+  const [style, setStyle] = useHistoryState<ProductStyle | ''>('setStyle',
+    PRODUCT_STYLES.find(category => category === searchParams.get('style')) || '')
   const [products, setProducts] = useState<SetProduct[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [loadedStyle, setLoadedStyle] = useState<ProductStyle | '' | null>(null)
+  const isLoadingProducts = isLoading || loadedStyle !== style
   const [error, setError] = useState<string | null>(null)
   const [selectedPaths, setSelectedPaths] = useHistoryState<string[]>('setSelectedPaths', [])
   const selectedProducts = new Set(selectedPaths)
   const [isMerging, setIsMerging] = useState(false)
   const [mergeResult, setMergeResult] = useHistoryState<{ filename: string; path: string } | null>('setMergeResult', null)
-  const { visibleItems, hasMore, loadMoreRef } = useProgressiveList(products, 'setVisibleCount', !isLoading)
+  const { visibleItems, hasMore, loadMoreRef, reset } = useProgressiveList(products, 'setVisibleCount', !isLoadingProducts)
 
   useEffect(() => {
+    let active = true
     const loadProducts = async () => {
       setIsLoading(true)
       setError(null)
 
       try {
-        const data = await productApi.getSetProducts()
-        setProducts(data)
+        const data = await productApi.getSetProducts(style || undefined)
+        if (active) {
+          setProducts(data)
+          setLoadedStyle(style)
+        }
       } catch (err) {
-        setError(err instanceof Error ? err.message : '加载失败')
+        if (active) {
+          setProducts([])
+          setLoadedStyle(style)
+          setError(err instanceof Error ? err.message : '加载失败')
+        }
       } finally {
-        setIsLoading(false)
+        if (active) setIsLoading(false)
       }
     }
 
     loadProducts()
-  }, [])
+    return () => { active = false }
+  }, [style])
+
+  const selectStyle = (category: ProductStyle | '') => {
+    if (category === style) return
+    reset()
+    setStyle(category)
+  }
 
   const toggleSelection = (imagePath: string) => {
     setSelectedPaths((prev) => {
@@ -64,14 +84,6 @@ export default function SetProductsPage() {
     }
   }
 
-  if (isLoading) {
-    return <div data-scroll-loading className="text-center py-12 text-gray-500">加载中...</div>
-  }
-
-  if (error && !mergeResult) {
-    return <div className="text-center py-12 text-red-500">{error}</div>
-  }
-
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -83,6 +95,19 @@ export default function SetProductsPage() {
         <p className="text-sm text-blue-800">
           显示条件：有大食量set、小食量set，或试吃set数量 ≥ 5 的商品
         </p>
+        <p className="mt-1 text-xs text-blue-700">切换风格分类不会清空已选图片，可跨分类选择后拼接。</p>
+      </div>
+
+      <div role="group" aria-label="Set风格分类筛选" className="flex flex-wrap gap-2">
+        {(['', ...PRODUCT_STYLES] as const).map(category => (
+          <button key={category || 'all'} type="button" aria-pressed={style === category}
+            onClick={() => selectStyle(category)}
+            className={`px-4 py-2 rounded-lg border ${style === category
+              ? 'bg-blue-600 text-white border-blue-600'
+              : 'bg-white text-gray-700 border-gray-300 hover:border-blue-400'}`}>
+            {category || '全部'}
+          </button>
+        ))}
       </div>
 
       {/* Selection toolbar */}
@@ -131,15 +156,17 @@ export default function SetProductsPage() {
         </div>
       )}
 
-      {error && mergeResult && (
+      {error && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
           <p className="text-red-800">{error}</p>
         </div>
       )}
 
-      {products.length === 0 ? (
-        <div className="text-center py-12 text-gray-500">
-          暂无符合条件的set商品
+      {isLoadingProducts ? (
+        <div data-scroll-loading className="text-center py-12 text-gray-500">加载中...</div>
+      ) : products.length === 0 ? (
+        !error && <div className="text-center py-12 text-gray-500">
+          {style ? `暂无符合条件的${style}set商品` : '暂无符合条件的set商品'}
         </div>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
@@ -221,7 +248,7 @@ export default function SetProductsPage() {
           })}
         </div>
       )}
-      {hasMore && (
+      {!isLoadingProducts && hasMore && (
         <div ref={loadMoreRef} className="text-center py-8 text-gray-400">加载更多...</div>
       )}
     </div>

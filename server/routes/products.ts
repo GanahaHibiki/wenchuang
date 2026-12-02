@@ -16,7 +16,7 @@ import { buildRelationIndex, linkCandidates, relationMembers, relationTargets } 
 import { selectImagesForSnapshot } from '../services/imageResolution.js'
 import { getOriginalPriceHistory } from '../services/originalPriceHistory.js'
 import type { ProductDetail, ProductEntry, ProductSearchType, GiftType, SetSpecificationType } from '../../src/types/index.js'
-import { SET_SPECIFICATION_TYPES } from '../../src/types/index.js'
+import { SET_SPECIFICATION_TYPES, getProductStyle } from '../../src/types/index.js'
 
 const router = Router()
 const ORIGINAL_DIR = path.join(DATA_DIR, 'images', 'original')
@@ -144,10 +144,16 @@ router.put('/:id/relations', async (req, res, next) => {
 // GET /api/products/set-products - Get products with significant set quantities
 router.get('/set-products', async (req, res, next) => {
   try {
+    const style = req.query.style
+    if (style !== undefined && !isValidProductStyle(style)) {
+      return res.status(400).json({ message: '无效的风格分类' })
+    }
     const db = await loadDatabase()
     const shopMap = new Map(db.shops.map((s) => [s.id, s]))
     const productMap = new Map(db.products.map((p) => [p.id, p]))
 
+    // Record category matches separately so filtering cannot reduce the aggregated Set quantities.
+    const matchingStyleKeys = new Set<string>()
     // Aggregate set quantities by shop+productName combination
     const productSetCounts = new Map<string, {
       productId: string
@@ -173,6 +179,7 @@ router.get('/set-products', async (req, res, next) => {
 
         // Use shop+productName as key to merge same shop's duplicate products
         const key = `${shopName.toLowerCase()}|${product.name.toLowerCase()}`
+        if (style === undefined || getProductStyle(product.style) === style) matchingStyleKeys.add(key)
         if (!productSetCounts.has(key)) {
           productSetCounts.set(key, {
             productId: product.id,
@@ -210,8 +217,9 @@ router.get('/set-products', async (req, res, next) => {
     }
 
     // Filter products: has 大set or 小set, or 试吃set >= 5
-    const setProducts = Array.from(productSetCounts.values())
-      .filter(p => p.大食量set > 0 || p.小食量set > 0 || p.试吃set >= 5)
+    const setProducts = Array.from(productSetCounts.entries())
+      .filter(([key, p]) => matchingStyleKeys.has(key) && (p.大食量set > 0 || p.小食量set > 0 || p.试吃set >= 5))
+      .map(([, product]) => product)
       .sort((a, b) => {
         // Sort by: 大set > 小set > 试吃set
         if (a.大食量set !== b.大食量set) return b.大食量set - a.大食量set
