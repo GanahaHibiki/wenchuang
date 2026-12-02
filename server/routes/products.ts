@@ -508,30 +508,10 @@ router.post('/merge-images', async (req, res, next) => {
       })
     }
 
-    // Calculate grid layout based on number of images
-    // Target: final image should have 6:9 aspect ratio (width:height)
+    // Fill left-to-right in selection order, wrapping after at most three images.
     const count = imageInfos.length
-    let cols: number
-    let rows: number
-    if (count <= 1) {
-      cols = 1
-      rows = 1
-    } else if (count <= 2) {
-      cols = 1
-      rows = 2
-    } else if (count <= 3) {
-      cols = 1
-      rows = 3
-    } else if (count <= 4) {
-      cols = 2
-      rows = 2
-    } else if (count <= 6) {
-      cols = 2
-      rows = 3
-    } else {
-      cols = 3
-      rows = 3
-    }
+    const cols = Math.min(3, count)
+    const rows = Math.ceil(count / cols)
 
     // Final canvas has 6:9 ratio (width:height = 6/9 = 2/3)
     const canvasWidth = 1200

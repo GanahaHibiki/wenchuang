@@ -96,6 +96,7 @@ export default function SetProductsPage() {
           显示条件：有大食量set、小食量set，或试吃set数量 ≥ 5 的商品
         </p>
         <p className="mt-1 text-xs text-blue-700">切换风格分类不会清空已选图片，可跨分类选择后拼接。</p>
+        <p className="mt-1 text-xs text-blue-700">拼接按选图顺序从左到右排列，每行最多3张，超过后换到下一行。</p>
       </div>
 
       <div role="group" aria-label="Set风格分类筛选" className="flex flex-wrap gap-2">
