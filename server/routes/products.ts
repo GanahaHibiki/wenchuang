@@ -479,7 +479,7 @@ router.get('/:id', async (req, res, next) => {
   }
 })
 
-// POST /api/products/merge-images - Merge selected product images into a 6:9 grid
+// POST /api/products/merge-images - Equal-size cells based on the minimum height/width image
 router.post('/merge-images', async (req, res, next) => {
   try {
     const { imagePaths } = req.body as { imagePaths: string[] }
@@ -501,10 +501,13 @@ router.post('/merge-images', async (req, res, next) => {
       const fullPath = path.join(ORIGINAL_DIR, imagePath)
       const buffer = await fs.readFile(fullPath)
       const metadata = await sharp(buffer).metadata()
+      if (!metadata.width || !metadata.height) throw new Error('无法读取图片宽高')
+      // Compare ratios in the displayed direction, including EXIF-rotated JPEGs.
+      const swapAxes = [5, 6, 7, 8].includes(metadata.orientation || 1)
       imageInfos.push({
         buffer,
-        width: metadata.width || 0,
-        height: metadata.height || 0,
+        width: swapAxes ? metadata.height : metadata.width,
+        height: swapAxes ? metadata.width : metadata.height,
       })
     }
 
@@ -513,13 +516,13 @@ router.post('/merge-images', async (req, res, next) => {
     const cols = Math.min(3, count)
     const rows = Math.ceil(count / cols)
 
-    // Final canvas has 6:9 ratio (width:height = 6/9 = 2/3)
-    const canvasWidth = 1200
-    const canvasHeight = 1800
-
-    // Each cell size
-    const cellWidth = canvasWidth / cols
-    const cellHeight = canvasHeight / rows
+    // Use the widest (minimum height/width) image's native size; ties keep selection order.
+    const reference = imageInfos.reduce((best, image) =>
+      image.height * best.width < best.height * image.width ? image : best)
+    const cellWidth = reference.width
+    const cellHeight = reference.height
+    const canvasWidth = cellWidth * cols
+    const canvasHeight = cellHeight * rows
 
     // Resize each image to fit cell size
     const resizedImages: { buffer: Buffer; x: number; y: number }[] = []
@@ -530,6 +533,7 @@ router.post('/merge-images', async (req, res, next) => {
       const y = Math.round(row * cellHeight)
 
       const resized = await sharp(imageInfos[i].buffer)
+        .rotate()
         .resize(Math.round(cellWidth), Math.round(cellHeight), { fit: 'cover', position: 'center' })
         .toBuffer()
 
