@@ -9,6 +9,7 @@ import type {
   ProductStyle,
   ProductReference,
   OriginalPriceHistory,
+  SetSpecificationType,
   WishItem,
 } from '@/types'
 
@@ -81,6 +82,7 @@ export interface SetProduct {
   大食量set: number
   小食量set: number
   试吃set: number
+  purchasePrices?: Record<SetSpecificationType, number[]>
 }
 
 export interface LooseItemProduct {
@@ -120,8 +122,8 @@ export const productApi = {
     return request<OriginalPriceHistory[]>(`/products/original-prices?${params}`)
   },
 
-  search: (type: ProductSearchType, keyword: string, exact = false, style?: ProductStyle, groupRelated = false) =>
-    request<ProductWithShop[]>(`/products/search?type=${type}&keyword=${encodeURIComponent(keyword)}${exact ? '&exact=true' : ''}${style ? `&style=${encodeURIComponent(style)}` : ''}${groupRelated ? '&groupRelated=true' : ''}`),
+  search: (type: ProductSearchType, keyword: string, exact = false, style?: ProductStyle, groupRelated = false, missingArtist = false) =>
+    request<ProductWithShop[]>(`/products/search?type=${type}&keyword=${encodeURIComponent(keyword)}${exact ? '&exact=true' : ''}${style ? `&style=${encodeURIComponent(style)}` : ''}${groupRelated ? '&groupRelated=true' : ''}${missingArtist ? '&missingArtist=true' : ''}`),
 
   getLinkCandidates: (shopName: string, keyword: string, productId?: string) => {
     const params = new URLSearchParams({ shopName, keyword })

@@ -6,9 +6,10 @@ interface ProductGridProps {
   products: (Product | ProductWithShop)[]
   emptyMessage?: string
   styleFilter?: ProductStyle
+  missingArtistFilter?: boolean
 }
 
-export default function ProductGrid({ products, emptyMessage = '暂无商品', styleFilter }: ProductGridProps) {
+export default function ProductGrid({ products, emptyMessage = '暂无商品', styleFilter, missingArtistFilter }: ProductGridProps) {
   if (products.length === 0) {
     return (
       <div className="text-center py-12 text-gray-500">
@@ -24,6 +25,7 @@ export default function ProductGrid({ products, emptyMessage = '暂无商品', s
           key={product.id}
           product={product}
           styleFilter={styleFilter}
+          missingArtistFilter={missingArtistFilter}
           shopName={'shopName' in product ? product.shopName : undefined}
         />
       ))}

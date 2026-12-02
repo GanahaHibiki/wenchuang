@@ -199,7 +199,8 @@ async function searchAndReads() {
       const expected = await before.run(file, 'get', routePath, { params, query })
       const actual = await after.run(file, 'get', routePath, { params, query })
       assert.equal(actual.status, expected.status)
-      assert.deepEqual(actual.data, expected.data, `${file} ${routePath} no-style regression`)
+      const legacy = routePath === '/set-products' ? actual.data.map(({ purchasePrices, ...row }) => row) : actual.data
+      assert.deepEqual(legacy, expected.data, `${file} ${routePath} no-style regression`)
       assert.deepEqual(after.db(), initial, 'Unfiltered GET must not normalize stored styles')
       assert.equal(actual.reads, 1)
       assert.equal(actual.writes, 0)

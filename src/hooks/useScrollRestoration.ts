@@ -11,7 +11,8 @@ export function useScrollRestoration(mainRef: RefObject<HTMLElement>) {
 
     const previousMode = window.history.scrollRestoration
     window.history.scrollRestoration = 'manual'
-    const target = readScrollPosition(key) || { windowX: 0, windowY: 0, mainX: 0, mainY: 0 }
+    const savedPosition = readScrollPosition(key)
+    const target = savedPosition || { windowX: 0, windowY: 0, mainX: 0, mainY: 0 }
     let restoring = true
     let frame = 0
     let timeout = 0
@@ -38,6 +39,13 @@ export function useScrollRestoration(mainRef: RefObject<HTMLElement>) {
       if (!restoring || main.querySelector('[data-scroll-loading]')) return
       // Wait for asynchronous lists and their restored gallery batches to exist.
       const root = document.scrollingElement || document.documentElement
+      // First return after creation focuses the new order; later visits restore their own scroll snapshot.
+      const focus = !savedPosition && main.querySelector<HTMLElement>('[data-scroll-focus]')
+      if (focus) {
+        const rect = focus.getBoundingClientRect()
+        target.windowY = Math.max(0, Math.min(root.scrollHeight - window.innerHeight,
+          window.scrollY + rect.top - (window.innerHeight - rect.height) / 2))
+      }
       const hasRoom = root.scrollHeight - window.innerHeight >= target.windowY - 1
         && root.scrollWidth - window.innerWidth >= target.windowX - 1
         && main.scrollHeight - main.clientHeight >= target.mainY - 1
@@ -48,7 +56,10 @@ export function useScrollRestoration(mainRef: RefObject<HTMLElement>) {
       // Original detail images can still change page height after API loading.
       const pendingImage = Array.from(main.querySelectorAll('img'))
         .some(image => image.loading !== 'lazy' && !image.complete)
-      if (hasRoom && !pendingImage) stopRestoring()
+      if (hasRoom && !pendingImage) {
+        stopRestoring()
+        capture()
+      }
     }
 
     const scheduleRestore = () => {

@@ -6,6 +6,7 @@ import StepGifts, { GiftItemData } from './StepGifts'
 import StepSmallGifts, { SmallGiftItemData } from './StepSmallGifts'
 import { orderApi, wishApi } from '@/api/client'
 import { OriginalPriceDraftProvider } from '../OriginalPriceInput'
+import { openCreatedOrder } from '@/utils/createdOrderNavigation'
 
 type Step = 'shop' | 'purchased' | 'gifts' | 'smallGifts'
 
@@ -116,7 +117,7 @@ export default function OrderEntry() {
         }
       }
 
-      navigate(`/orders/${order.id}`)
+      openCreatedOrder(navigate, order.id)
     } catch (err) {
       setError(err instanceof Error ? err.message : '提交失败，请重试')
     } finally {

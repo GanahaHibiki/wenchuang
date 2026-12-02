@@ -15,7 +15,8 @@ import { buildProductAssociations, relatedProductIds, isValidArtist, isValidStyl
 import { buildRelationIndex, linkCandidates, relationMembers, relationTargets } from '../services/productRelations.js'
 import { selectImagesForSnapshot } from '../services/imageResolution.js'
 import { getOriginalPriceHistory } from '../services/originalPriceHistory.js'
-import type { ProductDetail, ProductEntry, ProductSearchType, GiftType } from '../../src/types/index.js'
+import type { ProductDetail, ProductEntry, ProductSearchType, GiftType, SetSpecificationType } from '../../src/types/index.js'
+import { SET_SPECIFICATION_TYPES } from '../../src/types/index.js'
 
 const router = Router()
 const ORIGINAL_DIR = path.join(DATA_DIR, 'images', 'original')
@@ -66,7 +67,12 @@ router.get('/search', async (req, res, next) => {
       return res.status(400).json({ message: '无效的风格分类' })
     }
 
-    const products = await searchProducts(type || 'productName', keyword, req.query.exact === 'true', style, req.query.groupRelated === 'true')
+    const missingArtist = req.query.missingArtist
+    if (missingArtist !== undefined && missingArtist !== 'true' && missingArtist !== 'false') {
+      return res.status(400).json({ message: '无效的未录入美工筛选参数' })
+    }
+
+    const products = await searchProducts(type || 'productName', keyword, req.query.exact === 'true', style, req.query.groupRelated === 'true', missingArtist === 'true')
     res.json(products)
   } catch (err) {
     next(err)
@@ -152,6 +158,7 @@ router.get('/set-products', async (req, res, next) => {
       大食量set: number
       小食量set: number
       试吃set: number
+      purchasePrices: Record<SetSpecificationType, number[]>
     }>()
 
     for (const order of db.orders) {
@@ -176,6 +183,7 @@ router.get('/set-products', async (req, res, next) => {
             大食量set: 0,
             小食量set: 0,
             试吃set: 0,
+            purchasePrices: { 大食量set: [], 小食量set: [], 试吃set: [] },
           })
         }
 
@@ -188,8 +196,17 @@ router.get('/set-products', async (req, res, next) => {
           } else if (spec.type === '试吃set') {
             counts.试吃set += spec.quantity
           }
+          if (item.category === 'purchased' && spec.quantity > 0 &&
+            SET_SPECIFICATION_TYPES.includes(spec.type as SetSpecificationType) &&
+            typeof spec.purchasePrice === 'number' && Number.isFinite(spec.purchasePrice) && spec.purchasePrice >= 0) {
+            const prices = counts.purchasePrices[spec.type as SetSpecificationType]
+            if (!prices.includes(spec.purchasePrice)) prices.push(spec.purchasePrice)
+          }
         }
       }
+    }
+    for (const counts of productSetCounts.values()) {
+      for (const type of SET_SPECIFICATION_TYPES) counts.purchasePrices[type].sort((a, b) => a - b)
     }
 
     // Filter products: has 大set or 小set, or 试吃set >= 5

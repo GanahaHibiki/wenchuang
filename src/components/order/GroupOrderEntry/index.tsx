@@ -4,6 +4,7 @@ import ShopItemsEntry from './ShopItemsEntry'
 import { orderApi, wishApi } from '@/api/client'
 import type { PurchasedItemData } from '../OrderEntry/StepPurchased'
 import { OriginalPriceDraftProvider } from '../OriginalPriceInput'
+import { openCreatedOrder } from '@/utils/createdOrderNavigation'
 
 export interface ShopItemsData {
   shopName: string
@@ -129,7 +130,7 @@ export default function GroupOrderEntry() {
         }
       }
 
-      navigate(`/orders/${order.id}`)
+      openCreatedOrder(navigate, order.id)
     } catch (err) {
       setError(err instanceof Error ? err.message : '提交失败，请重试')
     } finally {

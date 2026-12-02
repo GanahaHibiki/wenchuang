@@ -97,6 +97,7 @@ function loadHandlers(source, filename) {
   vm.runInNewContext(compiled, {
     module: exported, exports: exported.exports,
     require(name) {
+      if (name === '../../src/types/index.js') return typesModule.exports
       if (name === '../../src/utils/noteHighlights.js') return noteModule.exports
       if (name.includes('services/database')) return database
       if (name.includes('services/productAssociations')) return associationsModule.exports
@@ -135,7 +136,9 @@ function loadHandlers(source, filename) {
       const before = await baseline.run(...args)
       const after = await current.run(...args)
       assert.equal(after.status, before.status)
-      assert.deepEqual(after.data, before.data)
+      // New Set price metadata is checked separately; legacy counts/order/images must remain identical.
+      const legacy = args[0] === '/set-products' ? after.data.map(({ purchasePrices, ...row }) => row) : after.data
+      assert.deepEqual(legacy, before.data)
       assert.equal(after.reads, 1, `Expected exactly one snapshot for ${file} ${args[0]}`)
       console.log(`PASS ${file} ${args[0]} ${JSON.stringify(args[1] || {})}: snapshots ${before.reads} → ${after.reads}; synthetic JSON-read time ${before.ms.toFixed(1)}ms → ${after.ms.toFixed(1)}ms`)
     }

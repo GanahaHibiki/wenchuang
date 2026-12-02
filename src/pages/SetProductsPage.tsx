@@ -4,6 +4,7 @@ import { productApi, SetProduct } from '@/api/client'
 import { useHistoryState } from '@/hooks/useHistoryState'
 import { useProgressiveList } from '@/hooks/useProgressiveList'
 import LazyImage from '@/components/common/LazyImage'
+import { SET_SPECIFICATION_TYPES } from '@/types'
 
 export default function SetProductsPage() {
   const [products, setProducts] = useState<SetProduct[]>([])
@@ -197,24 +198,21 @@ export default function SetProductsPage() {
                       {product.shopName}
                     </p>
                     <div className="space-y-1 text-sm">
-                      {product.大食量set > 0 && (
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">大食量set:</span>
-                          <span className="font-bold text-orange-600">{product.大食量set}</span>
-                        </div>
-                      )}
-                      {product.小食量set > 0 && (
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">小食量set:</span>
-                          <span className="font-bold text-blue-600">{product.小食量set}</span>
-                        </div>
-                      )}
-                      {product.试吃set > 0 && (
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">试吃set:</span>
-                          <span className="font-bold text-green-600">{product.试吃set}</span>
-                        </div>
-                      )}
+                      {SET_SPECIFICATION_TYPES.filter(type => product[type] > 0).map(type => {
+                        const prices = product.purchasePrices?.[type] || []
+                        const color = type === '大食量set' ? 'text-orange-600' : type === '小食量set' ? 'text-blue-600' : 'text-green-600'
+                        return (
+                          <div key={type}>
+                            <div className="flex justify-between">
+                              <span className="text-gray-600">{type}:</span>
+                              <span className={`font-bold ${color}`}>{product[type]}</span>
+                            </div>
+                            <p className="text-xs text-gray-500 break-words">
+                              购入价：{prices.length ? prices.map(price => `¥${price.toFixed(2)}`).join(' / ') : '—'}
+                            </p>
+                          </div>
+                        )
+                      })}
                     </div>
                   </div>
                 </Link>

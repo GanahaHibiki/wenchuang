@@ -7,15 +7,16 @@ interface ProductCardProps {
   product: Product & { linkedProducts?: ProductReference[] }
   shopName?: string
   styleFilter?: ProductStyle
+  missingArtistFilter?: boolean
 }
 
-export default function ProductCard({ product, shopName, styleFilter }: ProductCardProps) {
+export default function ProductCard({ product, shopName, styleFilter, missingArtistFilter }: ProductCardProps) {
   const [showViewer, setShowViewer] = useState(false)
   const [imageLoaded, setImageLoaded] = useState(false)
-  const styleQuery = styleFilter ? `&style=${encodeURIComponent(styleFilter)}` : ''
+  const styleQuery = (styleFilter ? `&style=${encodeURIComponent(styleFilter)}` : '') + (missingArtistFilter ? '&missingArtist=true' : '')
   const members = product.linkedProducts?.length ? product.linkedProducts : [{ ...product, shopName: shopName || '', shopId: '' }]
   const grouped = members.length > 1
-  const artists = [...new Set(members.map(member => member.artist).filter((artist): artist is string => Boolean(artist)))]
+  const artists = [...new Set(members.map(member => typeof member.artist === 'string' ? member.artist.trim() : '').filter(Boolean))]
 
   return (
     <>

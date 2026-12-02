@@ -14,6 +14,7 @@ interface GalleryView {
   visibleCount: number
   exact?: boolean
   style?: ProductStyle
+  missingArtist?: boolean
 }
 
 export default function HomePage() {
@@ -28,8 +29,9 @@ export default function HomePage() {
     visibleCount: ITEMS_PER_PAGE,
     exact: searchParams.get('exact') === 'true',
     style: PRODUCT_STYLES.find(style => style === searchParams.get('style')),
+    missingArtist: searchParams.get('missingArtist') === 'true',
   })
-  const { searchType, searchKeyword, visibleCount, exact = false, style } = view
+  const { searchType, searchKeyword, visibleCount, exact = false, style, missingArtist = false } = view
   const [allProducts, setAllProducts] = useState<ProductWithShop[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -39,12 +41,12 @@ export default function HomePage() {
     let active = true
     setIsLoading(true)
     setError(null)
-    productApi.search(searchType, searchKeyword, exact, style, true)
+    productApi.search(searchType, searchKeyword, exact, style, true, missingArtist)
       .then(data => { if (active) setAllProducts(data) })
       .catch(err => { if (active) setError(err instanceof Error ? err.message : '加载失败') })
       .finally(() => { if (active) setIsLoading(false) })
     return () => { active = false }
-  }, [searchType, searchKeyword, exact, style])
+  }, [searchType, searchKeyword, exact, style, missingArtist])
 
   const handleSearch = (type: GalleryView['searchType'], keyword: string) => {
     setView(previous => ({ ...previous, searchType: type, searchKeyword: keyword, exact: false, visibleCount: ITEMS_PER_PAGE }))
@@ -90,8 +92,14 @@ export default function HomePage() {
           </button>
         ))}
       </div>
+      <label className="inline-flex items-center gap-2 text-sm text-gray-700">
+        <input type="checkbox" checked={missingArtist}
+          onChange={e => setView(previous => ({ ...previous, missingArtist: e.target.checked, visibleCount: ITEMS_PER_PAGE }))}
+          className="w-4 h-4" />
+        仅未录入美工
+      </label>
       <div className="text-gray-600">
-        {searchKeyword || style ? (
+        {searchKeyword || style || missingArtist ? (
           <span>搜索到 {allProducts.length} 个商品</span>
         ) : (
           <span>总 {allProducts.length} 件商品</span>
@@ -109,7 +117,8 @@ export default function HomePage() {
           <ProductGrid
             products={displayedProducts}
             styleFilter={style}
-            emptyMessage={searchKeyword || style ? '未找到匹配的商品' : '暂无商品，请先录入订单'}
+            missingArtistFilter={missingArtist}
+            emptyMessage={searchKeyword || style || missingArtist ? '未找到匹配的商品' : '暂无商品，请先录入订单'}
           />
           {hasMore && (
             <div ref={loadMoreRef} className="text-center py-8 text-gray-400">加载更多...</div>

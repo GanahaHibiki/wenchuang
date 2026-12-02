@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { orderApi } from '@/api/client'
 import { useHistoryState } from '@/hooks/useHistoryState'
 import OrderNoteEditor, { HighlightedNote } from '@/components/order/OrderNoteEditor'
@@ -11,6 +11,8 @@ type SortOrder = 'asc' | 'desc'
 
 export default function OrderListPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const focusOrderId = searchParams.get('focusOrder')
   const [orders, setOrders] = useState<OrderSummary[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -321,6 +323,7 @@ export default function OrderListPage() {
               {orderList.map((order, index) => (
                 <tr
                   key={order.id}
+                  data-scroll-focus={focusOrderId === order.id ? true : undefined}
                   className="hover:bg-gray-50 cursor-pointer"
                   onClick={() => navigate(`/orders/${order.id}`)}
                 >

@@ -2,8 +2,8 @@
 
 ## 1. 文档定位
 
-- **版本**：1.37（同商品规格的历史原价自动填充）
-- **核对基线**：本次原价复用更新；仅预填新录入规格，不迁移或改写历史订单原价。
+- **版本**：1.38（Set购入价、新订单返回定位与未录入美工筛选）
+- **核对基线**：本次浏览和导航更新；价格仅展示，缺失美工仅筛选，不迁移或改写用户订单/商品。
 - **性质**：当前实现说明（as-built），不是未来架构提案或已通过测试的证明。
 - **依据**：`package.json`、`vite.config.ts`、`src/`、`server/`、`scripts/`；业务目标另见 `需求.md`。
 - **维护规则**：实现行为与需求不一致时，本文件记录实际行为，并在“限制与待改进”中列出差异；不得把未实现能力描述为已完成。
@@ -306,12 +306,13 @@ giftRatio = totalAmount > 0
 订单详情和商品详情统一使用 `BackButton`，按钮文字为“返回上一页”。有站内历史时调用 `navigate(-1)`，不再按固定列表地址或商品详情 `from` 参数决定目的地。录入步骤的“上一步”、分页的“上一页”及弹窗取消保留各自原有用途。
 
 - 以页面URL与React Router的 `location.key` 组合区分历史访问，即使同一URL多次访问也有独立快照；URL部分避免直接载入页面的默认key跨页面混用。
-- `MainLayout` 通过 `useScrollRestoration` 保存浏览器窗口与main容器的横/纵滚动位置。返回、前进和刷新恢复当前历史项；新历史项从顶部开始。
+- `MainLayout` 通过 `useScrollRestoration` 保存浏览器窗口与main容器的横/纵滚动位置。返回、前进和刷新恢复当前历史项；通常新历史项从顶部开始。`/orders?focusOrder=ID`在没有该历史项快照时，等待订单加载并将标有data-scroll-focus的目标行置于视口中部（受页面边界限制），恢复完成后立即保存快照；已有快照优先，后续手动滚动/刷新不重新跳到目标行。
 - API加载期间用 `data-scroll-loading` 标记等待，列表/图片布局生成后再恢复位置，支持慢请求；用户主动滚动或操作时停止自动恢复，避免拉回原处。
 - `useHistoryState` 保存小型浏览偏好：订单排序、商品搜索及已显示数量、心愿已显示数量、Set选择及拼接提示。散件分类和心愿搜索保留在URL，修改筛选使用replace而非额外加入页面历史。
 - 路由视图按历史key重新挂载并重新读取API，既恢复偏好又获取最新业务数据，不缓存订单/商品API响应或录入草稿。
 - 快照保存到当前标签页 `sessionStorage`，最多80个最近历史项；滚动坐标立即更新内存、存储写入按150ms合并，未改变坐标不重复写入，点击导航前和pagehide同步落盘。存储不可用时降级到内存。关闭标签页后不保证恢复；超出保留范围、数据删除或窗口尺寸变化时位置可能被当前可滚动范围限制。
 - 直接打开详情且没有站内前页时，订单详情替换导航到 `/orders`，商品详情到 `/`；避免退到未知外部页面。
+- 普通/拼单新订单提交成功并完成心愿清理后，openCreatedOrder同步先replace当前录入历史项为`/orders?focusOrder=新订单ID`，再push新订单详情。保持保存后打开详情的行为，但真实上一页为总览，返回按钮/浏览器后退（包括详情刷新后）可定位该订单，已提交表单不留在后退路径。失败不改历史；正常列表/商品/订单多层返回继续沿原历史，不全局改成固定总览跳转。
 
 ### 6.1 商品图库
 
@@ -324,7 +325,8 @@ giftRatio = totalAmount > 0
 - HomePage调用搜索时附加 `groupRelated=true`；只有同款组中的某一个商品同时满足全部搜索/分类条件，该组才出现，不能把A成员的店铺条件与B成员的分类条件拼成匹配。展示时保留整组的完整名称信息。
 - 关联组在图库只有一张卡片，商品名与店铺名分别按同一成员顺序用“/”连接，名称链接仍可点击；图片来自所有关联历史商品中像素面积最大的原图对应缩略图。未关联商品保持原卡片行为。
 - 默认搜索不附加分组标志，仍返回单店商品，订单的商品下拉不会因分组而变成跨店铺合并名称。
-- 分类与搜索、已显示数量共同保存到历史项，返回时恢复过滤后的商品集合和滚动位置。点击卡片上的店铺/美工名称时附带当前style参数继续缩小范围；URL也支持直接初始化合法style。卡片不显示分类文字。
+- 分类与搜索、已显示数量共同保存到历史项，返回时恢复过滤后的商品集合和滚动位置。点击卡片上的店铺/美工名称时附带当前style及missingArtist参数继续缩小范围；URL也支持直接初始化合法style和`missingArtist=true`。卡片不显示分类文字。
+- 风格按钮下方新增“仅未录入美工”复选框，支持全站及当前名称/店铺搜索结果叠加，选中/取消只改变缺失美工限制并重置显示批次，不清空关键词或分类。缺失、空字符串和纯空白artist视为未填写，旧非法非字符串也按未填处理；卡片不展示空白美工行。筛选状态随搜索、批次及滚动位置保存到历史项。
 - `/?shop=店铺名` 初始化店铺搜索；搜索组件同步初始参数并支持显式搜索。当前没有通用300ms去抖搜索层。
 
 ### 6.2 单店铺订单录入
@@ -396,9 +398,13 @@ giftRatio = totalAmount > 0
 
 两种统计均遍历所有订单项（包含已购、礼品、小礼物），按大小写无关的店铺名+商品名汇总，不按订单类别或到货状态过滤。代表商品ID/图片取遍历遇到的首条，不保证最新。接口仍返回全量数据，但两页首批只渲染50项，靠近底部时逐批追加50项；已显示数量按历史项保存，返回时恢复。两页没有搜索栏或传统分页按钮。
 
-Set、散件、商品详情以及订单列表/详情的GET请求各读取一次数据库快照，再构建Product/Shop ID Map查询，循环中不再逐项重新加载整个JSON。商品详情保持原有同店铺同名聚合和记录顺序，统计返回值不变；Map仅存在于本次请求，没有跨请求的数据库缓存。
+Set、散件、商品详情以及订单列表/详情的GET请求各读取一次数据库快照，再构建Product/Shop ID Map查询，循环中不再逐项重新加载整个JSON。商品详情保持原有同店铺同名聚合和记录顺序，原统计数量/排序字段不变，Set另增purchasePrices展示元数据；Map仅存在于本次请求，没有跨请求的数据库缓存。
 
 **Set**：累加大食量set、小食量set、试吃set；条件为大>0或小>0或试吃≥5。依次按大、小、试吃数量降序。卡片显示店铺、正数规格和详情链接。
+
+- 每种显示规格的数量下方新增购入单价；按同店同商品同规格聚合全部历史已购记录，去重后数值升序，用`¥10.00 / ¥12.00`显示不同价格，不擅自取最近值，也不是总金额。
+- 只取category=purchased且quantity>0、purchasePrice为有限且≥0的数字；0显示¥0.00，缺失或非法价格不推断为0。礼品/小礼物仍参与数量统计，但不参与购入价；暂无已记录购入价显示“—”。拼单按item.shopId确定实际店铺，不混入其他店铺同名商品。
+- API新增`purchasePrices: Record<SetSpecificationType, number[]>`，不写回订单/Product；前端对旧响应缺此字段兼容为暂无价格。Set规格显示顺序复用SPECIFICATION_DISPLAY_ORDER派生的SET_SPECIFICATION_TYPES，原筛选阈值、图片选择与拼接不变。
 
 **散件**：分类按钮多选采用OR匹配，未选时显示全部；选中后卡片只显示对应分类的正数规格。分类为折页（含异形）、卡头、卡背、贴纸（封口贴/长贴/其他贴纸）、贴纸包、衍生贴纸（封箱贴/豆丁贴/gift贴）、售后卡、磨砂盒、其他衍生。
 
@@ -414,7 +420,7 @@ Set、散件、商品详情以及订单列表/详情的GET请求各读取一次�
 2. 空查询或商品名搜索只取已被任何订单项引用的Product，包含赠品，不是只取purchased。
 3. 美工搜索对已被订单项引用的Product.artist使用大小写无关includes，不包含仅心愿/孤立商品；未填写作者的商品不匹配非空关键字。空关键字仍展示全部订单引用商品。
 4. 店铺搜索先找匹配店铺；普通订单检查 `order.shopId`，拼单检查 `item.shopId`，再收集商品。
-5. 可选style与已匹配商品继续AND过滤，再进行原有去重/排序；不是重新查询全分类。筛选“其他”只匹配已选其他的商品，缺失/空分类匹配食物系；原有名称/exact条件仍按AND组合。
+5. 可选style与已匹配商品继续AND过滤，再进行原有去重/排序；不是重新查询全分类。筛选“其他”只匹配已选其他的商品，缺失/空分类匹配食物系；原有名称/exact条件仍按AND组合。`missingArtist=true`也在去重/同款分组之前AND过滤，组内同一成员必须同时匹配关键词、分类与缺失美工；不允许跨成员凑条件。旧组元数据不一致时，匹配后仍显示整组，卡片可能包含其他成员的美工，不在读取时强制同步。
 6. 商品的店铺显示名由首个引用订单项推导。
 7. 按创建时间升序，以小写店铺名+商品名去重，**保留最早记录**，最终按创建时间降序返回。
 
@@ -488,10 +494,10 @@ Set、散件、商品详情以及订单列表/详情的GET请求各读取一次�
 | GET | `/products` | 全部持久化Product（不限有订单），Product[] |
 | GET | `/products/artists` | 当前商品表的非空美工名称string[]，去首尾空白、大小写无关去重；一次数据库读取，不返回商品/图片或修改数据 |
 | GET | `/products/original-prices` | query `shopName/productName`，同店同商品的`{type, customType?, prices: number[]}[]`；跨订单类别聚合，不跨店关联，无记录[]；缺失/非法/空参数400，单次快照读取 |
-| GET | `/products/search` | query `type=productName\|shopName\|artist`、`keyword`、可选`exact=true`、`style`（六种合法值）和`groupRelated=true`，组合过滤后的去重/同款商品+shopName；非法/空style返回400 |
+| GET | `/products/search` | query `type=productName\|shopName\|artist`、`keyword`、可选`exact=true`、`style`（六种合法值）、`groupRelated=true`和`missingArtist=true`，组合过滤后的去重/同款商品+shopName；非法/空style或非true/false的missingArtist返回400；未传/false维持默认搜索 |
 | PATCH | `/products/:id/artist` | JSON `{artist: string}`，trim后同步关联商品；空白清除，返回更新后的Product；非字符串400、缺失商品404 |
 | PATCH | `/products/:id/style` | JSON `{style: ProductStyle \| ''}`，同步关联商品分类，空字符串重置食物系；非法分类400、缺失商品404，返回Product |
-| GET | `/products/set-products` | Set数量汇总数组 |
+| GET | `/products/set-products` | Set数量汇总数组及按三种Set规格分组的purchasePrices单价数组，不含赠品购入价 |
 | GET | `/products/loose-items` | 散件数量/字典汇总数组 |
 | GET | `/products/:id` | ProductDetail及分类entries |
 | GET | `/products/link-candidates` | query shopName/keyword/productId?，最多50个其他店铺已录入ProductReference；非法源参数400 |
@@ -634,6 +640,7 @@ data/
 | `server/services/productRelations.ts`、`imageResolution.ts` | 请求内关联索引/组更新/清理、只读分辨率缓存与选图 |
 | `src/hooks/useHistoryState.ts`、`src/hooks/useScrollRestoration.ts`、`src/utils/navigationState.ts` | 按历史项保存浏览偏好与滚动快照、等待异步布局恢复 |
 | `src/components/common/BackButton.tsx` | 历史返回与直接打开详情时的安全兜底 |
+| `src/utils/createdOrderNavigation.ts` | 新订单完成后replace录入历史项为带订单定位的总览，再打开详情 |
 | `src/hooks/useProgressiveList.ts` | Set/散件渐进渲染并按历史项保存批次数 |
 | `src/components/common/ProgressiveImage.tsx` | 商品详情缩略预览→完整原图 |
 | `scripts/` | 手动数据维护、模拟数据导航回归、查询性能与请求合并验证脚本 |
@@ -774,6 +781,20 @@ NODE_PATH=/path/to/playwright/node_modules node scripts/test-original-price-ui.c
 - `npx --no-install vite build`通过；`npm run build`仍受原TS6306/TS6310项目引用配置阻塞。独立TypeScript检查与修改前HEAD比较：前端24→23、后端20→20，新增0；未放宽或更改配置。
 - 截图为`artifacts/original-price-choice.png`，仅虚构数据、不提交。所有验证未启动真实后端、访问个人data或验证真实HTTP/磁盘/图片持久化。
 
+### 12.15 Set价格、缺失美工与新订单返回验证
+
+```sh
+node scripts/test-browse-enhancements.cjs
+NODE_PATH=/path/to/playwright/node_modules node scripts/test-browse-enhancements-ui.cjs
+```
+
+- 实际路由/数据库代码配合假JSON文件系统验证：Set已购单价的去重/0/不同订单价格/缺失与非法值、赠品只计数量、拼单按商品店铺隔离；缺失/空/空白美工、名称/店铺/分类组合、默认false兼容、孤立商品排除、同款同成员AND及非法参数400；单快照读取且测试库不被修改。
+- 浏览器模拟API验证：Set每种规格显示多个/0/无已购价格，原图片选择及详情返回；未录入美工勾选、搜索与分类叠加、取消不丢搜索、空白美工不显示、卡片链接携带参数、刷新及超过50项的批次/深处返回恢复。
+- 普通/拼单创建验证返回按钮及浏览器后退/前进、刷新详情后返回，都到总览的新订单行；创建失败仍留录入页，成功后已提交表单不在后退路径。总览初次定位等待异步数据，刷新和后续手动滚动优先恢复快照，不重复定位。
+- 原导航、风格、同款浏览器回归，以及`test-relations.cjs`所含关联/分类/美工/查询性能模拟回归通过；旧Set响应比较只剥离新增purchasePrices，其余数量/排序/图片严格比较不变，新增价格另有独立断言。
+- `npm run build`仍因原TS6306/TS6310配置阻塞；`npx --no-install vite build`通过。独立类型基线前端23→23、后端20→20，新增0；未更改或放宽配置。
+- 三张UI截图保存在artifacts，均为虚构数据、不提交。未启动真实后端、访问个人data或验证真实磁盘/图片持久化。
+
 ## 13. 文档演进
 
 | 版本 | 记录 |
@@ -796,3 +817,4 @@ NODE_PATH=/path/to/playwright/node_modules node scripts/test-original-price-ui.c
 | **1.35** | 两栏订单表头随窗口滚动冻结；备注支持选中文字标红、区间持久化及编辑预览；下单时间全角转半角、有效日期校验、内联错误与失败重试；补充模拟回归与类型基线比较。 |
 | **1.36** | 修复onChange转写打断IME导致全角符号重复提交；转换延后至Enter/失焦保存，兼容确认键229；增加浏览器原生组合输入、连续提交、光标及取消回归。 |
 | **1.37** | 同店同商品同规格唯一历史原价自动填充，多价提示选择；跨三类别及普通/拼单录入编辑，保护手动值与原规格，新增单快照价格API和模拟回归。 |
+| **1.38** | Set按规格列出已购单价；新订单详情实际上一页为带订单定位的总览；商品浏览缺失美工筛选与搜索/分类AND组合并恢复，补充模拟回归。 |

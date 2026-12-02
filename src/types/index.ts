@@ -97,6 +97,11 @@ export const SPECIFICATION_DISPLAY_ORDER: SpecificationType[] = [
   '其他衍生',
 ]
 
+export type SetSpecificationType = Extract<SpecificationType, `${string}set`>
+export const SET_SPECIFICATION_TYPES = SPECIFICATION_DISPLAY_ORDER.filter(
+  (type): type is SetSpecificationType => type.endsWith('set')
+)
+
 // Types that support multiple entries
 export const MULTI_ENTRY_TYPES: SpecificationType[] = ['卡头', '封口贴', '长贴', '其他贴纸', '其他衍生']
 

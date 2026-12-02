@@ -476,7 +476,8 @@ async function readRegression() {
     const expected = await before.run(file, 'get', routePath, { params, query })
     const actual = await after.run(file, 'get', routePath, { params, query })
     assert.equal(actual.status, expected.status)
-    assert.deepEqual(actual.data, expected.data, `${file} ${routePath} ${JSON.stringify(params)} remains unchanged`)
+    const legacy = routePath === '/set-products' ? actual.data.map(({ purchasePrices, ...row }) => row) : actual.data
+    assert.deepEqual(legacy, expected.data, `${file} ${routePath} ${JSON.stringify(params)} legacy fields remain unchanged`)
     assert.equal(actual.reads, 1, 'Read-only route keeps one database snapshot')
   }
   console.log('PASS unchanged detail/Set/loose/order/search GET results vs fd53cc0; one snapshot per read route')

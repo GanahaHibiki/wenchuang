@@ -467,7 +467,8 @@ export async function searchProducts(
   keyword: string,
   exact = false,
   style?: ProductStyle,
-  groupRelated = false
+  groupRelated = false,
+  missingArtist = false
 ): Promise<ProductWithShop[]> {
   const db = await loadDatabase()
   const lowerKeyword = keyword.toLowerCase().trim()
@@ -539,6 +540,7 @@ export async function searchProducts(
   // Apply style as an AND condition before the existing dedup/sort pipeline.
   // Unclassified products are not the enum value '其他'.
   if (style !== undefined) matchingProducts = matchingProducts.filter(p => getProductStyle(p.style) === style)
+  if (missingArtist) matchingProducts = matchingProducts.filter(p => typeof p.artist !== 'string' || !p.artist.trim())
 
   // Add shopName to each product
   const productsWithShop = matchingProducts
